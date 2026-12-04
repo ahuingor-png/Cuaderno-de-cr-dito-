@@ -340,8 +340,9 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 /* ---------- bitácora: cada acción queda anotada con fecha y hora ---------- */
 let PEND=[];
 const lg=t=>{PEND.push({id:uid()+PEND.length,ts:Date.now(),txt:t})};
-const hr=ts=>ts?new Date(ts).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',hour12:false}):'';
-const hrs=ts=>new Date(ts).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+const p2=n=>String(n).padStart(2,'0');
+const hr=ts=>{if(!ts)return '';const d=new Date(ts);return isNaN(d)?'':p2(d.getHours())+':'+p2(d.getMinutes())};
+const hrs=ts=>{if(!ts)return '';const d=new Date(ts);return isNaN(d)?'':p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())};
 const dayOf=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const priceOf=k=>item(k).p;
 const pcVal=k=>priceOf(k)==null?'':priceOf(k);
@@ -902,11 +903,13 @@ $('menu').onclick=async ev=>{
   else if(m==='log'){$('menu').open=false;drawLg();$('lg').hidden=false}
   else if(m==='sum'){toast(await copy(summary())?'Resumen copiado':'No se pudo copiar');$('menu').open=false}
   else if(m==='csv'){
-    const rows=[['Fecha','Nombre','Tipo','Producto','Detalle','Cantidad','PrecioUnitario','Monto']];
-    S.entries.forEach(e=>rows.push([e.date,e.name,'Crédito',e.prod,e.detail,e.qty,e.price,e.sub]));
-    S.pays.forEach(p=>rows.push([p.date,p.name,'Pago','','','','',-p.amount]));
-    S.sales.forEach(x=>rows.push([x.date,'','Contado',x.prod,'',x.qty,x.price,x.sub]));
-    const head=rows.shift();rows.sort((a,b)=>a[0].localeCompare(b[0]));rows.unshift(head);
+    const rows=[['Fecha','Hora','Nombre','Tipo','Producto','Detalle','Cantidad','PrecioUnitario','Monto']];
+    const R=[];
+    S.entries.forEach(e=>R.push([e.date,hrs(e.ts),e.name,'Crédito',e.prod,e.detail,e.qty,e.price,e.sub,e.ts||0]));
+    S.pays.forEach(p=>R.push([p.date,hrs(p.ts),p.name,'Pago','','','','',-p.amount,p.ts||0]));
+    S.sales.forEach(x=>R.push([x.date,hrs(x.ts),'','Contado',x.prod,'',x.qty,x.price,x.sub,x.ts||0]));
+    R.sort((a,b)=>String(a[0]).localeCompare(String(b[0]))||a[9]-b[9]);
+    R.forEach(r=>{r.pop();rows.push(r)});
     dl('\ufeff'+rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n'),'cuaderno-creditos-'+today()+'.csv','text/csv;charset=utf-8');
     toast('CSV exportado');$('menu').open=false}
   else if(m==='bak'){dl(JSON.stringify(S,null,1),'respaldo-cuaderno-'+today()+'.json','application/json');toast('Respaldo guardado');$('menu').open=false}
