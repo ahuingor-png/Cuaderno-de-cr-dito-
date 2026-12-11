@@ -529,9 +529,9 @@ function card(x){
     .map(m=>{
       const del=`<button class="gh ${armed===m.id?'armed':''}" data-act="del" data-t="${m.t}" data-id="${m.id}">${armed===m.id?'¿Seguro?':'✕'}</button>`;
       const cl=past?'mv past':'mv';
-      if(m.t==='p')return `<div class="${cl}"><div><b>Pago recibido</b><small>${fmtD(m.date)}${m.p.ts?' · '+hr(m.p.ts):''}</small></div><div class="amt p">− ${fmt(m.p.amount)}</div>${del}</div>`;
+      if(m.t==='p')return `<div class="${cl}"><div><b>Pago recibido</b><small>${fmtD(m.date)}${m.p.ts?' · '+hr(m.p.ts):' · sin hora'}</small></div><div class="amt p">− ${fmt(m.p.amount)}</div>${del}</div>`;
       const e=m.e;
-      return `<div class="${cl}"><div><b>${e.qty} × ${esc(e.prod)}${e.detail?' · '+esc(e.detail):''}</b><small>${fmtD(e.date)}${e.ts?' · '+hr(e.ts):''} · ${e.qty} × ${fmt(e.price)}</small></div><div class="amt">${fmt(e.sub)}</div>${del}</div>`}).join('');
+      return `<div class="${cl}"><div><b>${e.qty} × ${esc(e.prod)}${e.detail?' · '+esc(e.detail):''}</b><small>${fmtD(e.date)}${e.ts?' · '+hr(e.ts):' · sin hora'} · ${e.qty} × ${fmt(e.price)}</small></div><div class="amt">${fmt(e.sub)}</div>${del}</div>`}).join('');
   let body='';
   if(o){
     const rows=rowsOf(x.ent,x.pay,false);
