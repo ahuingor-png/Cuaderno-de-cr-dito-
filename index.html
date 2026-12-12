@@ -178,7 +178,7 @@ details.menu summary::-webkit-details-marker{display:none}
   <div class="card big"><small>TOTAL POR COBRAR</small><b class="disp" id="s1"></b><small id="s1b"></small></div>
   <div class="card"><small>PERSONAS QUE DEBEN</small><b class="disp" id="s2"></b></div>
 </section>
-<div class="lh" style="margin-bottom:6px"><small class="sk" style="margin:0">📦 STOCK DISPONIBLE</small><button class="gh" id="skb">✏️ Stock y precios</button></div>
+<div class="lh" style="margin-bottom:6px"><small class="sk" style="margin:0">📦 STOCK DISPONIBLE</small><span style="display:flex;gap:6px"><button type="button" class="gh" id="skh" aria-controls="stk" aria-expanded="true">🙈 Ocultar</button><button class="gh" id="skb">✏️ Stock y precios</button></span></div>
 <section class="stk" id="stk"></section>
 <button class="open" id="cashb" style="margin-bottom:10px;background:var(--ok);color:#fff"></button>
 <button class="open alt" id="dayb" style="margin-bottom:14px"></button>
@@ -232,7 +232,7 @@ details.menu summary::-webkit-details-marker{display:none}
     <input id="clave" placeholder="Ej. mitienda-2026" autocomplete="off" autocapitalize="off" spellcheck="false">
     <p id="gerr" class="mut" style="color:var(--red);min-height:1.3em;margin:6px 0"></p>
     <button class="add" id="gok">Conectar</button>
-    <button class="gh" id="gno" style="width:100%;margin-top:8px">Trabajar solo en este dispositivo</button>
+    <button class="gh" id="gno" style="width:100%;margin-top:8px">Cancelar</button>
   </div>
 </div>
 <div class="gate" id="cash" hidden>
@@ -313,7 +313,8 @@ const al=k=>k==='Gaseosas'?gname():k; /* registros viejos de "Gaseosas" cuentan 
 const item=k=>ITEMS.find(p=>p.k===k);
 let bOpen=null,cbOpen=null; /* si las 3 opciones de Bebidas están desplegadas */
 let S={entries:[],pays:[],sales:[],stock:{},gas:[],pr:{},gname:'',cur:'S/',log:[]};
-try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&Array.isArray(r.entries)){S=Object.assign(S,r);delete S.prices}}catch(e){}
+/* Los datos viven solo en la nube. OLD = copia de versiones anteriores, solo para subirla si la nube está vacía */
+let OLD=null;try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&Array.isArray(r.entries))OLD=r}catch(e){}
 if(!Array.isArray(S.sales))S.sales=[];if(!Array.isArray(S.log))S.log=[];if(!S.stock||typeof S.stock!=='object')S.stock={};if(!Array.isArray(S.gas))S.gas=[];if(!S.pr||typeof S.pr!=='object')S.pr={};
 /* Gaseosas extra (nombre + precio) que tú agregas; cada una con su propio stock */
 function rebuild(){
@@ -328,7 +329,6 @@ function rebuild(){
 }
 rebuild();
 const $=id=>document.getElementById(id);
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('⚠️ No se pudo guardar en este navegador')}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const r2=n=>Math.round(n*100)/100;
 const fmt=n=>S.cur+' '+r2(n).toFixed(2);
@@ -360,8 +360,9 @@ function arm(id){armed=id;clearTimeout(armT);armT=setTimeout(()=>{armed=null;ren
 /* ---------- nube (Firebase Realtime Database) ---------- */
 const FIREBASE={apiKey:"AIzaSyBFXB7gmwkmvq7nMvAXx4aSsbOxGnBKfzI",authDomain:"agenda-escolar-conejo.firebaseapp.com",databaseURL:"https://agenda-escolar-conejo-default-rtdb.firebaseio.com",projectId:"agenda-escolar-conejo",storageBucket:"agenda-escolar-conejo.firebasestorage.app",messagingSenderId:"33280789446",appId:"1:33280789446:web:cd954674d67a4cba1840c7"};
 const FBU='https://www.gstatic.com/firebasejs/10.14.1/';
-const CK='cuaderno_clave',LOC='cuaderno_local',MIG='cuaderno_migrado',CLAVE_RE=/^[A-Za-z0-9_-]{8,}$/;
-let CLOUD=null,denied=false;
+const CK='cuaderno_clave',MIG='cuaderno_migrado',CLAVE_RE=/^[A-Za-z0-9_-]{8,}$/;
+let CLOUD=null,denied=false,online=false,ready=false,sending=0;
+window.addEventListener('beforeunload',e=>{if(sending){e.preventDefault();e.returnValue=''}});
 const T0=Date.now();let splashGone=false;
 function hideSplash(){
   if(splashGone)return;splashGone=true;
@@ -374,17 +375,16 @@ const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
 const getClave=()=>lsGet(CK);
 
 function setNet(s){
-  const m={on:['☁️ En línea · sincronizado','n-on'],off:['⚠️ Sin conexión a la nube','n-off'],conn:['⏳ Conectando…','n-off'],local:['💾 Solo en este dispositivo',''],deny:['🔒 Firebase negó el acceso (revisa las reglas)','n-deny']}[s];
+  const m={on:['☁️ En línea · sincronizado','n-on'],off:['⚠️ Sin conexión a la nube','n-off'],conn:['⏳ Conectando…','n-off'],local:['⚠️ Falta la clave de la nube: no se puede guardar','n-off'],deny:['🔒 Firebase negó el acceso (revisa las reglas)','n-deny']}[s];
   $('net').textContent=m[0];$('net').className=m[1];
 }
 
 /* Todos los cambios pasan por aquí: se aplican en pantalla y se mandan a la nube */
 function commit(u){
   const L=PEND;PEND=[];
-  if(getClave()){
-    if(denied){toast('🔒 Firebase negó el acceso: revisa las reglas');return false}
-    if(!CLOUD){toast('⏳ Conectando con la nube… intenta en un momento');return false}
-  }
+  if(!getClave()){toast('☁️ Conecta la nube para poder guardar');openGate();return false}
+  if(denied){toast('🔒 Firebase negó el acceso: revisa las reglas');return false}
+  if(!CLOUD||!ready||!online){toast('⚠️ Sin conexión: NO se guardó. Intenta de nuevo');return false}
   L.forEach(x=>u['log/'+x.id]=x);
   for(const p in u){
     const v=u[p],[c,id]=p.split('/');
@@ -395,7 +395,7 @@ function commit(u){
     const a=c==='entries'?S.entries:c==='sales'?S.sales:c==='gas'?S.gas:c==='log'?S.log:S.pays,i=a.findIndex(x=>x.id===id);
     if(v==null){if(i>=0)a.splice(i,1)}else if(i>=0)a[i]=v;else a.push(v);
   }
-  rebuild();fixSel();save();
+  rebuild();fixSel();
   if(CLOUD&&Object.keys(u).length)CLOUD.update(u);
   return true;
 }
@@ -404,16 +404,20 @@ function onSnap(snap){
   hideSplash();
   const v=snap.val()||{};
   const arr=o=>o?Object.entries(o).map(([id,x])=>({...x,id})):[];
-  if(!lsGet(MIG)){
-    lsSet(MIG,'1');
-    if(!v.entries&&!v.pays&&!v.sales&&!v.stock&&!v.gas&&!v.pr&&(S.log.length||Object.keys(S.pr).length||S.gas.length||S.entries.length||S.pays.length||S.sales.length||Object.keys(S.stock).length)){
-      const u={cur:S.cur};
-      S.entries.forEach(e=>u['entries/'+e.id]=e);S.pays.forEach(p=>u['pays/'+p.id]=p);S.sales.forEach(x=>u['sales/'+x.id]=x);for(const k in S.stock)u['stock/'+k]=S.stock[k];S.gas.forEach(g=>u['gas/'+g.id]=g);S.log.forEach(x=>u['log/'+x.id]=x);for(const k in S.pr)u['pr/'+k]=S.pr[k];
-      CLOUD.update(u);toast('☁️ Subiendo los datos de este dispositivo…');return;
+  if(!ready&&!lsGet(MIG)&&OLD){
+    const L=Object.assign({},S,OLD);
+    const has=x=>x&&Object.keys(x).length;
+    if(!v.entries&&!v.pays&&!v.sales&&!v.stock&&!v.gas&&!v.pr&&[L.entries,L.pays,L.sales,L.stock,L.gas,L.pr].some(has)){
+      const u={cur:L.cur||'S/'};if(L.gname)u.gname=L.gname;
+      for(const c of ['entries','pays','sales','gas','log'])(L[c]||[]).forEach(x=>u[c+'/'+x.id]=x);
+      for(const c of ['stock','pr'])for(const k in (L[c]||{}))u[c+'/'+k]=L[c][k];
+      toast('☁️ Subiendo a la nube los datos de este equipo…');
+      CLOUD.update(u).then(ok=>{if(ok){lsSet(MIG,'1');lsDel(KEY);OLD=null}});return;
     }
   }
+  ready=true;
   S.entries=arr(v.entries);S.pays=arr(v.pays);S.sales=arr(v.sales);S.stock=v.stock||{};S.gas=arr(v.gas);S.pr=v.pr||{};S.gname=v.gname||'';S.cur=v.cur||'S/';S.log=arr(v.log);BK=arr(v.backups);
-  rebuild();fixSel();save();drawProds();calc();$('cur').value=S.cur;render();if(!$('bk').hidden)drawBk();if(!$('lg').hidden)drawLg();autoBk();autoClose();
+  rebuild();fixSel();drawProds();calc();$('cur').value=S.cur;render();if(!$('bk').hidden)drawBk();if(!$('lg').hidden)drawLg();autoBk();autoClose();
 }
 
 async function initCloud(){
@@ -426,24 +430,22 @@ async function initCloud(){
     const [A,D]=await Promise.all([import(FBU+'firebase-app.js'),import(FBU+'firebase-database.js')]);
     const db=D.getDatabase(A.initializeApp(FIREBASE));
     const base=D.ref(db,'cuaderno_creditos/'+clave);
-    CLOUD={update:u=>D.update(base,u).catch(e=>toast('⚠️ No se guardó en la nube ('+(e.code||e.message)+')'))};
-    D.onValue(D.ref(db,'.info/connected'),s=>{if(!denied)setNet(s.val()?'on':'off')});
+    const fail=e=>{toast('⚠️ No se guardó en la nube ('+(e.code||e.message)+')');return false};
+    CLOUD={update:u=>{sending++;let p;try{p=D.update(base,u).then(()=>true,fail)}catch(e){p=Promise.resolve(fail(e))}return p.finally(()=>sending--)}};
+    D.onValue(D.ref(db,'.info/connected'),s=>{online=!!s.val();if(!denied)setNet(online?'on':'off')});
     D.onValue(base,onSnap,()=>{denied=true;hideSplash();setNet('deny');toast('🔒 Firebase negó el acceso: revisa las reglas')});
   }catch(e){setNet('off');hideSplash();toast('⚠️ No se pudo cargar Firebase. Revisa tu internet')}
 }
 
-function openGate(){$('clave').value=getClave();$('gerr').textContent='';$('gate').hidden=false;$('clave').focus()}
+function openGate(){$('clave').value=getClave();$('gerr').textContent='';$('gno').hidden=!getClave();$('gate').hidden=false;$('clave').focus()}
 $('gok').onclick=()=>{
   const c=$('clave').value.trim();
   if(!CLAVE_RE.test(c)){$('gerr').textContent='Mínimo 8 caracteres: solo letras, números, - o _';return}
   const prev=getClave();
-  lsSet(CK,c);lsDel(LOC);$('gate').hidden=true;
+  lsSet(CK,c);$('gate').hidden=true;
   if(CLOUD&&prev!==c)location.reload();else initCloud();
 };
-$('gno').onclick=()=>{
-  lsDel(CK);lsSet(LOC,'1');$('gate').hidden=true;
-  if(CLOUD)location.reload();else setNet('local');
-};
+$('gno').onclick=()=>{$('gate').hidden=true};
 
 /* ---------- formulario ---------- */
 const subHtml=(cat,sel,attr)=>(GROUP[cat]||[]).map(k=>{const it=item(k),l=left(k);
@@ -659,6 +661,7 @@ function warnStock(pd,qty){
   if(l!=null&&qty>l)toast('⚠️ Solo te quedaban '+Math.max(l,0)+' de '+pd);
 }
 $('skb').onclick=()=>openStock();
+$('skh').onclick=()=>{const hide=$('stk').style.display!=='none';$('stk').style.display=hide?'none':'';$('skh').textContent=hide?'👁️ Mostrar':'🙈 Ocultar';$('skh').setAttribute('aria-expanded',!hide)};
 const RES=()=>['gaseosas',...CATS.map(c=>c.k.toLowerCase())];
 const cleanName=s=>clean(s).replace(/[.$#\[\]\/@]/g,'');
 function openStock(keep){
@@ -763,7 +766,7 @@ $('clist').onclick=e=>{
 let BK=[],akDone=false;
 const mapOf=a=>Object.fromEntries(a.map(x=>[x.id,x]));
 function saveBk(tag,quiet,noPrune){
-  if(!CLOUD){toast('☁️ Conecta la nube primero (⋯ Más → Clave de la nube)');return false}
+  if(!CLOUD||!online){toast('☁️ Sin conexión a la nube: no se guardó el respaldo');return false}
   const id=uid(),u={['backups/'+id]:{ts:Date.now(),date:today(),tag:tag||'',n:S.entries.length+S.pays.length+S.sales.length,
     data:{entries:mapOf(S.entries),pays:mapOf(S.pays),sales:mapOf(S.sales),stock:{...S.stock},gas:mapOf(S.gas),pr:{...S.pr},gname:S.gname||'',cur:S.cur}}};
   {const lx={id:uid()+'b',ts:Date.now(),txt:'☁️ Respaldo en la nube ('+(tag||'manual')+')'};u['log/'+lx.id]=lx}
@@ -972,7 +975,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 /* ---------- inicio ---------- */
 $('dt').value=today();$('pc').value=pcVal(prod);$('pc').readOnly=fixed(prod);
 drawProds();calc();render();
-if(getClave())initCloud();else if(lsGet(LOC)){setNet('local');hideSplash();autoClose()}else{setNet('local');openGate();hideSplash()}
+if(getClave())initCloud();else{setNet('local');openGate();hideSplash()}
 setTimeout(hideSplash,7000);
 
 /* ---------- logo incrustado: la app se instala con el logo aunque solo subas este archivo ---------- */
