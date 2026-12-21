@@ -959,7 +959,6 @@ function setFull(id){
   full=id||null;
   if(full){$(full).classList.add('full');$(full).scrollTop=0}
   document.body.style.overflow=full?'hidden':'';
-  try{if(full){const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(r&&r.catch)r.catch(()=>{})}else if(document.fullscreenElement){document.exitFullscreen()}}catch(e){}
   if(full&&!was){try{history.pushState({fs:1},'');fsPushed=true}catch(e){}}
   if(!full&&was&&fsPushed){fsPushed=false;try{history.back()}catch(e){}}
 }
@@ -967,7 +966,6 @@ window.addEventListener('popstate',()=>{if(full){fsPushed=false;setFull(null)}})
 $('ob').onclick=()=>setFull('lsec');$('ob2').onclick=()=>setFull('psec');
 $('fsb').onclick=()=>setFull(null);$('pfsb').onclick=()=>setFull(null);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&full)setFull(null)});
-document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&full)setFull(null)});
 
 /* ---------- inicio ---------- */
 $('dt').value=today();$('pc').value=pcVal(prod);$('pc').readOnly=fixed(prod);
