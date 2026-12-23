@@ -316,7 +316,16 @@ let S={entries:[],pays:[],sales:[],stock:{},gas:[],pr:{},gname:'',cur:'S/',log:[
 try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&Array.isArray(r.entries)){S=Object.assign(S,r);delete S.prices}}catch(e){}
 if(!Array.isArray(S.sales))S.sales=[];if(!Array.isArray(S.log))S.log=[];if(!S.stock||typeof S.stock!=='object')S.stock={};if(!Array.isArray(S.gas))S.gas=[];if(!S.pr||typeof S.pr!=='object')S.pr={};
 /* Gaseosas extra (nombre + precio) que tú agregas; cada una con su propio stock */
+/* Registros sin hora guardada: se recupera del id, que se crea con Date.now() */
+function fillTs(){
+  [S.entries,S.pays,S.sales].forEach(a=>a.forEach(x=>{
+    if(x.ts||typeof x.id!=='string')return;
+    const t=parseInt(x.id.slice(0,-4),36);
+    if(t>1.6e12&&t<Date.now()+864e5)x.ts=t;
+  }));
+}
 function rebuild(){
+  fillTs();
   const bs=BASE.map(x=>({...x,k:x.b==='@gas'?gname():x.k,p:S.pr[x.b]!=null?S.pr[x.b]:x.p}));
   const ex=[...S.gas].sort((a,b)=>String(a.id).localeCompare(String(b.id))).map(g=>({k:g.name,b:null,gid:g.id,c:CATE[g.cat]?g.cat:'Bebidas',e:CATE[g.cat]||'🥫',p:g.price}));
   ITEMS=[];GROUP={};PRODS=[];
@@ -478,7 +487,17 @@ function addEntry(name,pd,qty,pr,date){
   toast('✔ '+fmt(sub)+' agregado a '+name);
   return true;
 }
+/* Si la app quedó abierta de un día para otro, la fecha pasa sola a hoy (salvo que hayas elegido otra) */
+let autoDay=today();
+function syncDay(){
+  const t=today();if(t===autoDay)return;
+  if($('dt').value===autoDay)$('dt').value=t;
+  autoDay=t;render();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncDay()});
+setInterval(syncDay,30000);
 function add(){
+  syncDay();
   const name=clean($('nm').value);
   if(!name){toast('Escribe el nombre');$('nm').focus();return}
   const qty=parseInt($('qt').value);
@@ -838,7 +857,7 @@ function drawDay(){
   (rows.length?`<table class="ovt"><tr><th>Producto</th><th>Contado</th><th>Crédito pagado hoy</th><th>Total</th></tr>`+
     rows.map(x=>`<tr><td>${x.p.e} ${esc(x.p.k)}</td><td>${x.cq}<small>${fmt(x.cm)}</small></td><td>${x.rq}<small>${fmt(x.rm)}</small></td><td>${x.cq+x.rq}<small>${fmt(x.cm+x.rm)}</small></td></tr>`).join('')+
     `<tr class="tt"><td>Total</td><td><small>${fmt(tc)}</small></td><td><small>${fmt(tr)}</small></td><td><small>${fmt(tc+tr)}</small></td></tr></table>`:`<div class="empty">Aún no hay ventas hoy</div>`)+
-  (r.length?`<h3 class="disp" style="margin:14px 0 4px;font-size:1rem">Créditos cancelados hoy</h3>`+r.map(e=>`<div class="mv"><div><b>${esc(e.name)}</b><small>${e.qty} × ${esc(al(e.prod))}</small></div><div class="amt p">${fmt(e.sub)}</div></div>`).join(''):'');
+  (r.length?`<h3 class="disp" style="margin:14px 0 4px;font-size:1rem">Créditos cancelados hoy</h3>`+r.map(e=>`<div class="mv"><div><b>${esc(e.name)}</b><small>${e.ts?hr(e.ts)+' · ':''}${e.qty} × ${esc(al(e.prod))}</small></div><div class="amt p">${fmt(e.sub)}</div></div>`).join(''):'');
 }
 $('dayb').onclick=()=>{drawDay();$('dv').hidden=false};$('dvx').onclick=()=>{$('dv').hidden=true};
 
