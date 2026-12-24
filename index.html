@@ -40,14 +40,17 @@ button.armed{background:var(--bad);color:#fff;border-color:var(--bad)}
 .st b{font-size:1.1rem;margin-top:2px}
 .st small{font-size:.64rem}
 .sk{margin:0 0 4px;font-size:.66rem}
-.stk{display:block;margin-bottom:10px;background:var(--sf);border:1px solid var(--ln);border-radius:16px;overflow:hidden}
-.stk div{display:flex;align-items:center;gap:10px;padding:9px 12px;color:var(--ink);font-size:.88rem;font-weight:600;border-top:1px solid var(--ln)}
-.stk div:first-child{border-top:0}
-.stk div span{font-size:1.15rem;width:1.5rem;text-align:center;flex:none}
-.stk div em{font-style:normal;flex:1;min-width:0;overflow-wrap:anywhere}
-.stk div b{font-size:1rem;min-width:2.2rem;text-align:center;padding:2px 9px;border-radius:999px;background:rgba(127,127,127,.12);line-height:1.3}
-.stk div.lo b{background:rgba(232,137,12,.16);color:#e8890c}
-.stk div.zero b{background:rgba(224,49,49,.14);color:var(--red)}
+.stkh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0 8px}
+.stkh h2{margin:0;font-size:.95rem;font-weight:700}
+.stkh small{display:block;color:var(--mut);font-size:.74rem}
+.stk{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.stk div{background:var(--sf);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-width:0}
+.stk em{font-style:normal;font-size:.82rem;font-weight:600;color:var(--mut);overflow-wrap:anywhere}
+.stk em span{margin-right:5px}
+.stk b{font-size:1.5rem;line-height:1;font-variant-numeric:tabular-nums}
+.stk b i{font-style:normal;font-size:.72rem;font-weight:500;color:var(--mut);margin-left:5px}
+.stk div.lo b{color:#d17a05}
+.stk p{grid-column:1/-1;margin:0;padding:16px;text-align:center;color:var(--mut);border:1px dashed var(--ln);border-radius:10px}
 .gate .card.sc{max-height:92vh;overflow-y:auto}
 .srow{display:flex;align-items:center;gap:10px;margin-top:8px}
 .srow>span{flex:1;font-weight:600}
@@ -145,6 +148,14 @@ details.menu summary::-webkit-details-marker{display:none}
 .lgr{display:flex;gap:10px;padding:8px 0;border-bottom:1px dashed var(--ln);align-items:flex-start}
 .lgr time{flex:none;font-weight:700;font-size:.8rem;font-variant-numeric:tabular-nums;color:var(--pr);min-width:4.4rem}
 .lgr span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.88rem}
+@media(min-width:900px){
+.w{max-width:1600px;padding:20px 32px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:24px;align-items:start}
+.cols.sinstk{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.cols .prods{grid-template-columns:repeat(3,1fr)}
+}
+.stka{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.stk[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -175,12 +186,14 @@ details.menu summary::-webkit-details-marker{display:none}
   <input type="file" id="file" accept=".json,application/json" hidden>
 </header>
 
+<div class="cols"><div>
 <section class="st">
   <div class="card big"><small>TOTAL POR COBRAR</small><b class="disp" id="s1"></b><small id="s1b"></small></div>
   <div class="card"><small>PERSONAS QUE DEBEN</small><b class="disp" id="s2"></b></div>
 </section>
-<div class="lh" style="margin-bottom:6px"><small class="sk" style="margin:0">📦 STOCK DISPONIBLE</small><button class="gh" id="skb">✏️ Stock y precios</button></div>
+<div class="stkh"><div><h2>Stock disponible</h2><small id="stkr"></small></div><span class="stka"><button class="gh" id="skv" type="button" aria-controls="stk">Ocultar stock</button><button class="gh" id="skb">Stock y precios</button></span></div>
 <section class="stk" id="stk"></section>
+</div><div>
 <button class="open" id="cashb" style="margin-bottom:10px;background:var(--ok);color:#fff"></button>
 <button class="open alt" id="dayb" style="margin-bottom:14px"></button>
 
@@ -225,6 +238,7 @@ details.menu summary::-webkit-details-marker{display:none}
     <div id="plist" class="lst"></div>
   </section>
 </div>
+</div></div>
 </div>
 <div class="gate" id="gate" hidden>
   <div class="card">
@@ -467,7 +481,7 @@ $('gno').onclick=()=>{
 /* ---------- formulario ---------- */
 const subHtml=(cat,sel,attr)=>(GROUP[cat]||[]).map(k=>{const it=item(k),l=left(k);
   return `<button type="button" ${attr}="${esc(k)}" class="${k===sel?'on':''}"><span>${it.e}</span>${esc(k)}<small style="color:inherit;opacity:.85">${it.p==null?'editable':S.cur+' '+it.p.toFixed(2)}</small><small style="color:inherit;opacity:.6">${l==null?'':'Quedan '+Math.max(l,0)}</small></button>`}).join('');
-const ptxt=(p,sel)=>p.g?(catOf(sel)===p.cat?sel+' '+(item(sel).p==null?'editable':item(sel).p.toFixed(2)):p.g.length+' opciones'):p.p==null?'editable':S.cur+' '+p.p.toFixed(2);
+const ptxt=(p,sel)=>p.g?(catOf(sel)===p.cat?(sel===p.cat?S.cur:sel)+' '+(item(sel).p==null?'editable':item(sel).p.toFixed(2)):p.g.length+' opciones'):p.p==null?'editable':S.cur+' '+p.p.toFixed(2);
 function drawProds(){
   $('prods').innerHTML=PRODS.map(p=>{const on=p.g?catOf(prod)===p.cat:p.k===prod;
     return `<button type="button" data-p="${esc(p.g?'@'+p.cat:p.k)}" class="${on?'on':''}"><span>${p.e}</span>${esc(p.g?p.cat:p.k)}<small style="color:inherit;opacity:.6">${esc(ptxt(p,prod))}</small></button>`}).join('');
@@ -715,8 +729,11 @@ const left=k=>stk0(k)==null?null:stk0(k)-sold(k);
 function keepStock(u,list){const q={};list.forEach(e=>{const it=al(e.prod);q[it]=(q[it]||0)+(e.qty||0)});
   for(const it in q){const b=stk0(it);if(b!=null)u['stock/'+it]=b-q[it]}}
 function drawStock(){
-  $('stk').innerHTML=ITEMS.map(p=>{const l=left(p.k),c=l==null?'':l<=0?'zero':l<=5?'lo':'';
-    return `<div class="${c}"><span>${p.e}</span><em>${p.k}</em><b>${l==null?'—':l}</b></div>`}).join('');
+  /* solo se muestran los productos con stock mayor a 0 */
+  const hay=ITEMS.map(p=>({p,l:left(p.k)})).filter(x=>x.l>0);
+  $('stk').innerHTML=hay.map(({p,l})=>`<div class="${l<=5?'lo':''}"><em><span>${p.e}</span>${p.k}</em><b>${l}<i>${l===1?'unidad':'unidades'}</i></b></div>`).join('')||'<p>No hay productos con stock. Regístralo en «Stock y precios».</p>';
+  const tot=hay.reduce((a,x)=>a+x.l,0),oc=ITEMS.length-hay.length;
+  $('stkr').textContent=hay.length+(hay.length===1?' producto, ':' productos, ')+tot+(tot===1?' unidad':' unidades')+(oc?' ('+oc+' sin stock, ocultos)':'');
   const td=S.sales.filter(x=>x.date===today());
   {const dd=dayData();$('dayb').innerHTML='<span>🧾 Ventas del día</span><b>'+fmt(dd.tc+dd.tr)+'</b>';if(!$('dv').hidden)drawDay()}
   $('cashb').innerHTML='<span>💵 Venta al contado</span><b>Hoy '+fmt(td.reduce((a,x)=>a+x.sub,0))+'</b>';
@@ -728,6 +745,15 @@ function warnStock(pd,qty){
   if(l!=null&&qty>l)toast('⚠️ Solo te quedaban '+Math.max(l,0)+' de '+pd);
 }
 $('skb').onclick=()=>openStock();
+/* ocultar/mostrar stock: se recuerda en este dispositivo */
+function verStock(oculto){
+  $('stk').hidden=$('stkr').hidden=oculto;
+  document.querySelector('.cols').classList.toggle('sinstk',oculto);
+  $('skv').textContent=oculto?'Mostrar stock':'Ocultar stock';
+  $('skv').setAttribute('aria-expanded',!oculto);
+}
+$('skv').onclick=()=>{const o=!$('stk').hidden;verStock(o);try{localStorage.setItem('ocultarStock',o?'1':'')}catch(e){}};
+{let o=false;try{o=localStorage.getItem('ocultarStock')==='1'}catch(e){}verStock(o)}
 const RES=()=>['gaseosas',...CATS.map(c=>c.k.toLowerCase())];
 const cleanName=s=>clean(s).replace(/[.$#\[\]\/@]/g,'');
 function openStock(keep){
