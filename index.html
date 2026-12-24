@@ -157,6 +157,7 @@ details.menu summary::-webkit-details-marker{display:none}
   </div>
   <details class="menu" id="menu"><summary>⋯ Más</summary>
     <div class="mp">
+      <button class="gh" data-m="und">↩️ Restaurar cuenta saldada</button>
       <button class="gh" data-m="ov">📊 Vista general (stock y ventas)</button>
       <button class="gh" data-m="log">🕒 Bitácora (todo con hora)</button>
       <button class="gh" data-m="sum">📋 Copiar resumen</button>
@@ -285,6 +286,15 @@ details.menu summary::-webkit-details-marker{display:none}
     <div id="skrows"></div>
     <button class="add" id="skok" style="margin-top:14px">Guardar stock y precios</button>
     <button class="gh" id="skno" style="width:100%;margin-top:8px">Cancelar</button>
+  </div>
+</div>
+<div class="gate" id="und" hidden>
+  <div class="card sc">
+    <h3 class="disp">↩️ Restaurar cuenta saldada</h3>
+    <p class="mut" style="margin:0 0 8px">Se quita el último pago con el que se cerró la cuenta y la persona vuelve a «Personas que deben».</p>
+    <input id="undq" type="search" placeholder="🔍 Buscar persona">
+    <div id="undl"></div>
+    <div class="row" style="margin-top:12px"><button class="gh" id="undx">Cerrar</button></div>
   </div>
 </div>
 <div class="gate" id="lg" hidden>
@@ -422,7 +432,7 @@ function onSnap(snap){
     }
   }
   S.entries=arr(v.entries);S.pays=arr(v.pays);S.sales=arr(v.sales);S.stock=v.stock||{};S.gas=arr(v.gas);S.pr=v.pr||{};S.gname=v.gname||'';S.cur=v.cur||'S/';S.log=arr(v.log);BK=arr(v.backups);
-  rebuild();fixSel();save();drawProds();calc();$('cur').value=S.cur;render();if(!$('bk').hidden)drawBk();if(!$('lg').hidden)drawLg();autoBk();autoClose();
+  rebuild();fixSel();save();drawProds();calc();$('cur').value=S.cur;render();if(!$('bk').hidden)drawBk();if(!$('lg').hidden)drawLg();if(!$('und').hidden)drawUnd();autoBk();autoClose();
 }
 
 async function initCloud(){
@@ -656,6 +666,34 @@ function onAct(ev){
 $('list').onclick=onAct;$('plist').onclick=onAct;
 const onSel=ev=>{const s=ev.target.closest('[data-qp]');if(!s)return;const i=s.closest('.qa').querySelector('[data-qpr]');i.value=pcVal(s.value);i.readOnly=fixed(s.value)};
 $('list').onchange=onSel;$('plist').onchange=onSel;
+
+/* ---------- restaurar una cuenta saldada por error ---------- */
+/* Por persona: el último cierre que tuvo un pago. Al restaurar se borra ese pago y se reabre el resto del ciclo. */
+const tsOf=x=>x.ts||Date.parse(x.date+'T12:00:00')||0;
+function lastClose(){
+  const m=new Map();
+  S.pays.filter(p=>p.closed).forEach(p=>{const k=nk(p.name),a=m.get(k);if(!a||tsOf(p)>tsOf(a))m.set(k,p)});
+  return [...m].map(([k,p])=>({k,p})).sort((a,b)=>tsOf(b.p)-tsOf(a.p));
+}
+let undArm=null;
+function drawUnd(){
+  const t=nk($('undq').value),l=lastClose().filter(x=>x.k.includes(t));
+  $('undl').innerHTML=l.length?l.map(({k,p})=>`<div class="mv"><div><b>${esc(p.name)}</b><small>${fmtD(p.date)}${p.ts?' · '+hr(p.ts):''} · vuelve a deber ${fmt(p.amount)} más</small></div><button class="gh ${undArm===p.id?'armed':''}" data-id="${esc(p.id)}">${undArm===p.id?'¿Seguro?':'Restaurar'}</button></div>`).join(''):'<div class="empty">No hay cuentas para restaurar</div>';
+}
+$('undq').oninput=drawUnd;
+$('undx').onclick=()=>{$('und').hidden=true};
+$('undl').onclick=ev=>{
+  const b=ev.target.closest('[data-id]');if(!b)return;
+  const id=b.dataset.id;
+  if(undArm!==id){undArm=id;drawUnd();return}
+  undArm=null;
+  const hit=lastClose().find(x=>x.p.id===id);if(!hit){drawUnd();return}
+  const {k,p}=hit,u={['pays/'+p.id]:null};
+  S.entries.filter(e=>nk(e.name)===k&&e.closed===p.closed).forEach(e=>{const c={...e};delete c.closed;u['entries/'+e.id]=c});
+  S.pays.filter(x=>nk(x.name)===k&&x.closed===p.closed&&x.id!==p.id).forEach(x=>{const c={...x};delete c.closed;u['pays/'+x.id]=c});
+  lg('↩️ Cuenta restaurada de '+p.name+': se anuló el pago de '+fmt(p.amount));
+  if(commit(u)){open.add(k);render();$('und').hidden=true;toast('↩️ '+p.name+' ahora debe '+fmt(debtOf(k)))}
+};
 
 /* ---------- stock y ventas al contado ---------- */
 const sold=k=>S.entries.reduce((a,e)=>a+(al(e.prod)===k?e.qty:0),0)+S.sales.reduce((a,e)=>a+(al(e.prod)===k?e.qty:0),0);
@@ -919,6 +957,7 @@ $('menu').onclick=async ev=>{
   const m=b.dataset.m;
   if(m==='cbk'){$('menu').open=false;drawBk();$('bk').hidden=false}
   else if(m==='ov'){$('menu').open=false;drawOv();$('ov').hidden=false}
+  else if(m==='und'){$('menu').open=false;undArm=null;$('undq').value='';drawUnd();$('und').hidden=false}
   else if(m==='log'){$('menu').open=false;drawLg();$('lg').hidden=false}
   else if(m==='sum'){toast(await copy(summary())?'Resumen copiado':'No se pudo copiar');$('menu').open=false}
   else if(m==='csv'){
