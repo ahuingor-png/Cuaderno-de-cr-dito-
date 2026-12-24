@@ -291,7 +291,7 @@ details.menu summary::-webkit-details-marker{display:none}
 <div class="gate" id="und" hidden>
   <div class="card sc">
     <h3 class="disp">↩️ Restaurar cuenta saldada</h3>
-    <p class="mut" style="margin:0 0 8px">Se quita el último pago con el que se cerró la cuenta y la persona vuelve a «Personas que deben».</p>
+    <p class="mut" style="margin:0 0 8px">La persona vuelve a «Personas que deben», tanto si se borró un pago como si la cuenta se saldó por error.</p>
     <input id="undq" type="search" placeholder="🔍 Buscar persona">
     <div id="undl"></div>
     <div class="row" style="margin-top:12px"><button class="gh" id="undx">Cerrar</button></div>
@@ -668,31 +668,43 @@ const onSel=ev=>{const s=ev.target.closest('[data-qp]');if(!s)return;const i=s.c
 $('list').onchange=onSel;$('plist').onchange=onSel;
 
 /* ---------- restaurar una cuenta saldada por error ---------- */
-/* Por persona: el último cierre que tuvo un pago. Al restaurar se borra ese pago y se reabre el resto del ciclo. */
+/* Dos casos: (1) se borró un pago de una cuenta saldada y el ciclo quedó sin cubrir; se reabre.
+   (2) la cuenta se cerró con un pago por error; se borra ese último pago y se reabre. */
 const tsOf=x=>x.ts||Date.parse(x.date+'T12:00:00')||0;
 function lastClose(){
-  const m=new Map();
-  S.pays.filter(p=>p.closed).forEach(p=>{const k=nk(p.name),a=m.get(k);if(!a||tsOf(p)>tsOf(a))m.set(k,p)});
-  return [...m].map(([k,p])=>({k,p})).sort((a,b)=>tsOf(b.p)-tsOf(a.p));
+  const cy=new Map();
+  const put=(x,t)=>{if(!x.closed)return;const k=nk(x.name),id=k+'|'+x.closed;if(!cy.has(id))cy.set(id,{k,c:x.closed,name:x.name,ent:[],pay:[]});cy.get(id)[t].push(x)};
+  S.entries.forEach(e=>put(e,'ent'));S.pays.forEach(x=>put(x,'pay'));
+  const rotos=[],ult=new Map();
+  cy.forEach((g,id)=>{
+    const bal=r2(g.ent.reduce((a,e)=>a+e.sub,0)-g.pay.reduce((a,x)=>a+x.amount,0));
+    const last=[...g.ent,...g.pay].sort((a,b)=>tsOf(b)-tsOf(a))[0];
+    const it={...g,key:id,date:last.date,ts:last.ts,t:tsOf(last),amount:bal,del:null};
+    if(bal>0.004){rotos.push(it);return}
+    const pg=[...g.pay].sort((a,b)=>tsOf(b)-tsOf(a))[0];
+    if(pg&&(!ult.has(g.k)||tsOf(pg)>ult.get(g.k).t))ult.set(g.k,{...it,date:pg.date,ts:pg.ts,t:tsOf(pg),amount:pg.amount,del:pg.id});
+  });
+  const con=new Set(rotos.map(x=>x.k));
+  return [...rotos.sort((a,b)=>b.t-a.t),...[...ult.values()].filter(x=>!con.has(x.k)).sort((a,b)=>b.t-a.t)];
 }
 let undArm=null;
 function drawUnd(){
   const t=nk($('undq').value),l=lastClose().filter(x=>x.k.includes(t));
-  $('undl').innerHTML=l.length?l.map(({k,p})=>`<div class="mv"><div><b>${esc(p.name)}</b><small>${fmtD(p.date)}${p.ts?' · '+hr(p.ts):''} · vuelve a deber ${fmt(p.amount)} más</small></div><button class="gh ${undArm===p.id?'armed':''}" data-id="${esc(p.id)}">${undArm===p.id?'¿Seguro?':'Restaurar'}</button></div>`).join(''):'<div class="empty">No hay cuentas para restaurar</div>';
+  $('undl').innerHTML=l.length?l.map(x=>`<div class="mv"><div><b>${esc(x.name)}</b><small>${fmtD(x.date)}${x.ts?' · '+hr(x.ts):''} · ${x.del?'vuelve a deber':'pago borrado, falta'} ${fmt(x.amount)}</small></div><button class="gh ${undArm===x.key?'armed':''}" data-id="${esc(x.key)}">${undArm===x.key?'¿Seguro?':'Restaurar'}</button></div>`).join(''):'<div class="empty">No hay cuentas para restaurar</div>';
 }
 $('undq').oninput=drawUnd;
 $('undx').onclick=()=>{$('und').hidden=true};
 $('undl').onclick=ev=>{
   const b=ev.target.closest('[data-id]');if(!b)return;
-  const id=b.dataset.id;
-  if(undArm!==id){undArm=id;drawUnd();return}
+  const key=b.dataset.id;
+  if(undArm!==key){undArm=key;drawUnd();return}
   undArm=null;
-  const hit=lastClose().find(x=>x.p.id===id);if(!hit){drawUnd();return}
-  const {k,p}=hit,u={['pays/'+p.id]:null};
-  S.entries.filter(e=>nk(e.name)===k&&e.closed===p.closed).forEach(e=>{const c={...e};delete c.closed;u['entries/'+e.id]=c});
-  S.pays.filter(x=>nk(x.name)===k&&x.closed===p.closed&&x.id!==p.id).forEach(x=>{const c={...x};delete c.closed;u['pays/'+x.id]=c});
-  lg('↩️ Cuenta restaurada de '+p.name+': se anuló el pago de '+fmt(p.amount));
-  if(commit(u)){open.add(k);render();$('und').hidden=true;toast('↩️ '+p.name+' ahora debe '+fmt(debtOf(k)))}
+  const h=lastClose().find(x=>x.key===key);if(!h){drawUnd();return}
+  const u={};
+  h.ent.forEach(e=>{const c={...e};delete c.closed;u['entries/'+e.id]=c});
+  h.pay.forEach(x=>{if(x.id===h.del){u['pays/'+x.id]=null;return}const c={...x};delete c.closed;u['pays/'+x.id]=c});
+  lg('↩️ Cuenta restaurada de '+h.name+': '+fmt(h.amount));
+  if(commit(u)){open.add(h.k);render();$('und').hidden=true;toast('↩️ '+h.name+' ahora debe '+fmt(debtOf(h.k)))}
 };
 
 /* ---------- stock y ventas al contado ---------- */
